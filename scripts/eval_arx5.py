@@ -136,7 +136,7 @@ def solve_sphere_collision(ee_poses, robots_config):
     help="Match specific episode from the match dataset",
 )
 @click.option("--match_camera", "-mc", default=0, type=int)
-@click.option("--camera_reorder", "-cr", default="0")
+@click.option("--camera_reorder", "-cr", default="01", help="Camera permutation for left/right arm mappings, e.g., '01' or '10'")
 @click.option(
     "--vis_camera_idx", default=0, type=int, help="Which RealSense camera to visualize."
 )
@@ -196,7 +196,7 @@ def main(
 ):
     pid = os.getpid()
     os.sched_setaffinity(pid, [7])
-    max_gripper_width = 0.085
+    max_gripper_width = 0.086
     gripper_speed = 0.02
     cartesian_speed = 0.4
     orientation_speed = 0.8
@@ -207,9 +207,9 @@ def main(
 
     tx_left_right = np.array(
         [
-            [0.99996206, 0.00661996, 0.00566226, -0.01676012],
-            [-0.00663261, 0.99997554, 0.0022186, -0.60552492],
-            [-0.00564743, -0.00225607, 0.99998151, -0.007277],
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0, 0.542],
+            [0.0, 0.0, 1.0, 0.0],
             [0.0, 0.0, 0.0, 1.0],
         ]
     )
@@ -241,7 +241,17 @@ def main(
         {
             "robot_type": "arx5",
             "robot_ip": "127.0.0.1",
-            "robot_port": 8765,
+            "robot_port": 8765,  # right hand
+            "robot_obs_latency": 0.005,  # TODO: need to measure
+            "robot_action_latency": 0.04,  # TODO: need to measure
+            "height_threshold": -0.2,  # TODO: ncscseed to measure
+            "sphere_radius": 0.1,  # TODO: need to measure
+            "sphere_center": [0, -0.06, -0.185],  # TODO: need to measure
+        },
+        {
+            "robot_type": "arx5",
+            "robot_ip": "127.0.0.1",
+            "robot_port": 8764,  # left hand
             "robot_obs_latency": 0.005,  # TODO: need to measure
             "robot_action_latency": 0.04,  # TODO: need to measure
             "height_threshold": -0.2,  # TODO: ncscseed to measure
@@ -376,12 +386,19 @@ def main(
                     os.makedirs(
                         os.path.join(output, "action", f"{episode_id}"), exist_ok=True
                     )
-                    vis_img = obs[f"camera{match_camera}_rgb"][-1]
+                    vis_img = obs.get(f"camera{match_camera}_rgb", obs["camera0_rgb"])[-1]
                     obs_left_img = obs["camera0_rgb"][-1]
-                    obs_right_img = obs["camera0_rgb"][-1]
+                    obs_right_img = obs["camera1_rgb"][-1] if "camera1_rgb" in obs else obs_left_img
                     vis_img = np.concatenate(
                         [obs_left_img, obs_right_img, vis_img], axis=1
                     )
+
+                    h, w = obs_left_img.shape[:2]
+                    cam1_label = "camera1" if "camera1_rgb" in obs else "camera0"
+                    match_label = f"camera{match_camera}" if f"camera{match_camera}_rgb" in obs else "camera0"
+                    for label, x_offset in [("camera0", 10), (cam1_label, w + 10), (match_label, 2 * w + 10)]:
+                        cv2.putText(vis_img, label, (x_offset, h - 10), fontFace=cv2.FONT_HERSHEY_SIMPLEX, fontScale=0.8, lineType=cv2.LINE_AA, thickness=3, color=(0, 0, 0))
+                        cv2.putText(vis_img, label, (x_offset, h - 10), fontFace=cv2.FONT_HERSHEY_SIMPLEX, fontScale=0.8, thickness=1, color=(255, 255, 255))
 
                     text = f"Episode: {episode_id}"
                     cv2.putText(
@@ -432,18 +449,18 @@ def main(
                                 key_counter.clear()
                         elif key_stroke == KeyCode(char="a"):
                             control_robot_idx_list = list(range(target_pose.shape[0]))
-                        elif key_stroke == KeyCode(char="1"):
+                        elif key_stroke == KeyCode(char="0"):
                             control_robot_idx_list = [0]
-                        elif key_stroke == KeyCode(char="2"):
+                            print("Controlling robot0 (left arm)")
+                        elif key_stroke == KeyCode(char="1"):
                             control_robot_idx_list = [1]
+                            print("Controlling robot1 (right arm)")
 
                     if start_policy:
                         break
                     precise_wait(t_sample)
                     # get teleop command
                     sm_state = sm.get_motion_state_transformed()
-                    # sm_state = get_filtered_spacemouse_output(sm)
-                    # print(sm_state)
                     dpos = sm_state[:3] * (0.5 / frequency) * cartesian_speed
                     drot_xyz = sm_state[3:] * (1.5 / frequency) * orientation_speed
 
@@ -578,6 +595,9 @@ def main(
                             env.end_episode()
                             break
                         action = get_real_umi_action(raw_action, obs, action_pose_repr)
+                        # if action.shape[-1] == 14:   ##TODO chengyi: switch back
+                        #     # Swapped gripper commands between the two robots
+                        #     action[:, [6, 13]] = action[:, [13, 6]]
                         action_data = {
                             "action": action,
                             "raw_action": raw_action,
@@ -641,8 +661,15 @@ def main(
                         # visualize
                         episode_id = env.replay_buffer.n_episodes
                         obs_left_img = obs["camera0_rgb"][-1]
-                        obs_right_img = obs["camera0_rgb"][-1]
+                        obs_right_img = obs["camera1_rgb"][-1] if "camera1_rgb" in obs else obs_left_img
                         vis_img = np.concatenate([obs_left_img, obs_right_img], axis=1)
+                        
+                        h, w = obs_left_img.shape[:2]
+                        cam1_label = "camera1" if "camera1_rgb" in obs else "camera0"
+                        for label, x_offset in [("camera0", 10), (cam1_label, w + 10)]:
+                            cv2.putText(vis_img, label, (x_offset, h - 10), fontFace=cv2.FONT_HERSHEY_SIMPLEX, fontScale=0.8, lineType=cv2.LINE_AA, thickness=3, color=(0, 0, 0))
+                            cv2.putText(vis_img, label, (x_offset, h - 10), fontFace=cv2.FONT_HERSHEY_SIMPLEX, fontScale=0.8, thickness=1, color=(255, 255, 255))
+
                         text = "Episode: {}, Time: {:.1f}".format(
                             episode_id, time.monotonic() - t_start
                         )

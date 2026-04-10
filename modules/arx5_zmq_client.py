@@ -111,6 +111,7 @@ def ee2tcp(ee_pose: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
             [0, -1, 0],
         ]
     )
+    # ee2tcp_rot_mat = np.eye(3)  # if the tcp frame is the same as ee frame TODO yang
     tcp_rot_mat = ee_rot_mat @ ee2tcp_rot_mat
     tcp_rotvec = rotm2rotvec(tcp_rot_mat)
     # opposite the rotation vector but keep the same pose
@@ -133,6 +134,7 @@ def tcp2ee(tcp_pose: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
             [1, 0, 0],
         ]
     )
+    # tcp2ee_rot_mat = np.eye(3) # if the tcp frame is the same as ee frame TODO yang
     ee_rot_mat = tcp_rot_mat @ tcp2ee_rot_mat
     ee_rpy = rotm2rpy(ee_rot_mat)
     return np.concatenate([tcp_cartesian, ee_rpy])

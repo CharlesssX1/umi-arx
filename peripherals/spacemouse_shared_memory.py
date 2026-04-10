@@ -5,6 +5,7 @@ from multiprocessing.managers import SharedMemoryManager
 import numpy as np
 from spnav import (
     SpnavButtonEvent,
+    SpnavException,
     SpnavMotionEvent,
     spnav_close,
     spnav_open,
@@ -140,6 +141,7 @@ class Spacemouse(mp.Process):
         try:
             motion_event = np.zeros((7,), dtype=np.int64)
             button_state = np.zeros((self.n_buttons,), dtype=bool)
+            warned_event_types = set()
             # send one message immediately so client can start reading
             self.ring_buffer.put(
                 {
@@ -151,7 +153,16 @@ class Spacemouse(mp.Process):
             self.ready_event.set()
 
             while not self.stop_event.is_set():
-                event = spnav_poll_event()
+                try:
+                    event = spnav_poll_event()
+                except SpnavException as exc:
+                    if not str(exc).startswith("Invalid spnav event type:"):
+                        raise
+
+                    if str(exc) not in warned_event_types:
+                        print(f"Spacemouse: ignoring unsupported spnav event ({exc})")
+                        warned_event_types.add(str(exc))
+                    event = None
                 receive_timestamp = time.monotonic()
                 if isinstance(event, SpnavMotionEvent):
                     motion_event[:3] = event.translation

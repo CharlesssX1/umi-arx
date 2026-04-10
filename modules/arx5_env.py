@@ -453,7 +453,7 @@ class Arx5Env:
                         rc["robot_action_latency"] if compensate_latency else 0.0
                     )
                     r_actions = new_actions[i, 7 * robot_idx + 0 : 7 * robot_idx + 6]
-                    g_actions = new_actions[i, 7 * robot_idx + 6]
+                    g_actions = max(new_actions[i, 7 * robot_idx + 6] - 0.005, 0.0)
                     robot.schedule_waypoint(
                         pose=r_actions,
                         gripper_pos=g_actions,
@@ -465,7 +465,7 @@ class Arx5Env:
             ):
                 for i in range(len(new_actions)):
                     r_actions = new_actions[i, 7 * robot_idx + 0 : 7 * robot_idx + 6]
-                    g_actions = new_actions[i, 7 * robot_idx + 6]
+                    g_actions = max(new_actions[i, 7 * robot_idx + 6] - 0.005, 0.0)
                     robot.add_waypoint(
                         pose=r_actions,
                         gripper_pos=g_actions,

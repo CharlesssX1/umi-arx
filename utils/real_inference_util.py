@@ -135,9 +135,9 @@ def get_real_umi_obs_dict(
                     axis=-1,
                 )
             )
-            tx_robota_robotb = tx_robot1_robot0
+            tx_robota_robotb = np.linalg.inv(tx_robot1_robot0)
             if robot_id == 0:
-                tx_robota_robotb = np.linalg.inv(tx_robot1_robot0)
+                tx_robota_robotb = tx_robot1_robot0
             tx_robota_tcpb = tx_robota_robotb @ tx_robotb_tcpb
 
             rel_obs_pose_mat = convert_pose_mat_rep(
